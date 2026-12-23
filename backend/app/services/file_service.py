@@ -234,19 +234,19 @@ def _batch(
 
 
 def copy_items(db: Session, paths: list[str], destination: str) -> list[OperationResult]:
-    _, adapter = runtime.require_ready()
+    _, adapter = runtime.require_writable()
     dest = security.normalize_relative_path(destination)
     return _batch(db, "copy", paths, lambda rel: adapter.copy(rel, dest), destination=dest)
 
 
 def move_items(db: Session, paths: list[str], destination: str) -> list[OperationResult]:
-    _, adapter = runtime.require_ready()
+    _, adapter = runtime.require_writable()
     dest = security.normalize_relative_path(destination)
     return _batch(db, "move", paths, lambda rel: adapter.move(rel, dest), destination=dest)
 
 
 def rename_item(db: Session, path: str, new_name: str) -> EntryOut:
-    _, adapter = runtime.require_ready()
+    _, adapter = runtime.require_writable()
     rel = security.normalize_relative_path(path)
     entry = adapter.rename(rel, new_name)
     record_operation(db, "rename", rel, entry.relative_path, "completed")
@@ -254,7 +254,7 @@ def rename_item(db: Session, path: str, new_name: str) -> EntryOut:
 
 
 def create_folder(db: Session, parent: str, name: str) -> EntryOut:
-    _, adapter = runtime.require_ready()
+    _, adapter = runtime.require_writable()
     parent_rel = security.normalize_relative_path(parent)
     full = security.join_relative(parent_rel, name)
     entry = adapter.mkdir(full)
@@ -264,7 +264,7 @@ def create_folder(db: Session, parent: str, name: str) -> EntryOut:
 
 def delete_items(db: Session, paths: list[str]) -> list[OperationResult]:
     """Move items to the on-USB recycle bin (never a permanent delete)."""
-    _, adapter = runtime.require_ready()
+    _, adapter = runtime.require_writable()
 
     def _trash(rel: str) -> None:
         entry = adapter.stat(rel)
@@ -291,7 +291,7 @@ def upload_files(
     overwrite: bool = False,
 ) -> list[EntryOut]:
     """``files`` is a list of (filename, byte stream, declared size)."""
-    _, adapter = runtime.require_ready()
+    _, adapter = runtime.require_writable()
     dest = security.normalize_relative_path(destination)
     saved: list[EntryOut] = []
     for filename, stream, declared_size in files:

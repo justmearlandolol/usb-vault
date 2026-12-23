@@ -9,7 +9,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.exceptions import PathValidationError, VaultError
+from app.core.exceptions import DeviceNotRegistered, PathValidationError, VaultError
 from app.models.entities import Device
 from app.services.runtime import runtime
 from app.storage.identity import get_volume_identity
@@ -55,15 +55,20 @@ def register_device(
         select(Device).where(Device.volume_identifier == identity.volume_identifier)
     )
     if device is None:
+        # Data protection: a NEW device always starts in read-only mode.
+        # Write access requires explicit activation (set_write_mode).
         device = Device(
             volume_identifier=identity.volume_identifier,
             device_name=(device_name or root.name or "USB Storage")[:255],
             mount_path=str(root),
             filesystem_type=identity.filesystem_type,
+            write_enabled=False,
             registered_at=now,
         )
         db.add(device)
     else:
+        # Re-registering an existing device preserves its activation state —
+        # it never silently enables or disables writes.
         device.mount_path = str(root)
         device.device_name = (device_name or device.device_name or "USB Storage")[:255]
         device.filesystem_type = identity.filesystem_type or device.filesystem_type
@@ -103,11 +108,52 @@ def get_status(db: Session) -> DeviceStatus:
     status = runtime.status()
     if status.state == DEVICE_READY:
         device = runtime.device
-        if device is not None:
-            device.last_seen_at = _utcnow()
+        if device is not None and device.id is not None:
+            now = _utcnow()
+            # Detached-instance-safe persistence: update the in-memory view
+            # first, then write through with synchronize_session=False — a
+            # session-synced ORM UPDATE would expire attributes on the
+            # runtime's instance and break later detached access.
+            device.last_seen_at = now
+            db.execute(
+                update(Device)
+                .where(Device.id == device.id)
+                .values(last_seen_at=now)
+                .execution_options(synchronize_session=False)
+            )
             db.commit()
-            status.last_seen_at = device.last_seen_at
+            status.last_seen_at = now
     return status
+
+
+def set_write_mode(db: Session, enabled: bool) -> dict:
+    """Explicitly activate or revoke write access (global read-only toggle).
+
+    Only the *enabled* direction is an activation; both directions are
+    persisted so the chosen safety mode survives restarts.
+    """
+    device = runtime.device
+    if device is None or device.id is None:
+        raise DeviceNotRegistered("No USB device has been registered yet.")
+    enabled = bool(enabled)
+    # The runtime may hold a detached instance: update the in-memory view for
+    # immediate enforcement, and persist with an explicit UPDATE statement
+    # (synchronize_session=False — see get_status for why).
+    device.write_enabled = enabled
+    db.execute(
+        update(Device)
+        .where(Device.id == device.id)
+        .values(write_enabled=enabled)
+        .execution_options(synchronize_session=False)
+    )
+    db.commit()
+    status = runtime.status()
+    return {
+        "write_enabled": enabled,
+        "read_only": not enabled,
+        "state": status.state,
+        "message": status.message,
+    }
 
 
 def get_storage(db: Session) -> dict:

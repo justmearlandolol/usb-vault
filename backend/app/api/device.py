@@ -11,6 +11,7 @@ from app.database.session import get_db
 from app.schemas.api import (
     OkResponse,
     RegisterDeviceRequest,
+    WriteModeRequest,
 )
 from app.services import device_service, sync_service
 
@@ -41,7 +42,16 @@ def device_status(db: Session = Depends(get_db)) -> dict:
             else None
         ),
         "last_seen_at": status.last_seen_at,
+        "write_enabled": status.write_enabled,
+        "read_only": (status.write_enabled is False),
     }
+    return {"success": True, "data": data}
+
+
+@router.post("/write-mode", response_model=OkResponse)
+def set_write_mode(payload: WriteModeRequest, db: Session = Depends(get_db)) -> dict:
+    """Global read-only toggle: explicitly activate or revoke USB write access."""
+    data = device_service.set_write_mode(db, payload.enabled)
     return {"success": True, "data": data}
 
 

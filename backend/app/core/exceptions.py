@@ -46,6 +46,13 @@ class DeviceIdentityMismatch(VaultError):
     code = "device_identity_mismatch"
 
 
+class ReadOnlyMode(VaultError):
+    """Raised for every filesystem mutation while read-only mode is active."""
+
+    status_code = 403
+    code = "read_only_mode"
+
+
 class OperationFailed(VaultError):
     status_code = 500
     code = "operation_failed"

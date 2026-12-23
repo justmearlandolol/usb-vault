@@ -64,7 +64,7 @@ def list_trash(db: Session) -> list[TrashItemOut]:
 
 
 def restore_item(db: Session, trash_path: str) -> dict:
-    device, adapter = runtime.require_ready()
+    device, adapter = runtime.require_writable()
     rel = security.normalize_relative_path(trash_path)
     row = db.scalar(select(TrashItem).where(TrashItem.trash_path == rel))
     if row is None:
@@ -86,7 +86,7 @@ def purge_items(db: Session, paths: list[str], confirm: bool) -> list[dict]:
         raise PathValidationError(
             "Permanent deletion requires explicit confirmation (confirm=true)."
         )
-    _, adapter = runtime.require_ready()
+    _, adapter = runtime.require_writable()
     results: list[dict] = []
     for p in paths:
         rel = security.normalize_relative_path(p)

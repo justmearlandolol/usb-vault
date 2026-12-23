@@ -40,6 +40,9 @@ class Device(Base):
     filesystem_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
     total_capacity: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Data-protection safety mode: NEW devices always start read-only;
+    # write access only after explicit user activation (see Settings).
+    write_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     registered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

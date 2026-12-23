@@ -70,4 +70,6 @@ class DeviceStatus:
     identity_matches: bool | None = None
     usage: DiskUsage | None = None
     last_seen_at: datetime | None = None
+    # False = read-only safety mode (default for newly registered devices)
+    write_enabled: bool | None = None
     extra: dict = field(default_factory=dict)

@@ -64,6 +64,12 @@ class DeleteRequest(BaseModel):
     paths: list[str] = Field(min_length=1, max_length=500)
 
 
+class WriteModeRequest(BaseModel):
+    """Global write-access toggle. ``enabled=false`` engages read-only mode."""
+
+    enabled: bool
+
+
 class RestoreRequest(BaseModel):
     path: str = Field(min_length=1, max_length=4096,
                       description="Recycle-bin-relative path of the item")
@@ -116,6 +122,8 @@ class DeviceStatusOut(BaseModel):
     identity_matches: bool | None = None
     usage: DiskUsageOut | None = None
     last_seen_at: datetime | None = None
+    write_enabled: bool | None = None
+    read_only: bool = True
 
 
 class StorageData(BaseModel):

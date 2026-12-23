@@ -8,7 +8,11 @@ from __future__ import annotations
 import threading
 
 from app.core.config import settings
-from app.core.exceptions import DeviceDisconnected, DeviceNotRegistered
+from app.core.exceptions import (
+    DeviceDisconnected,
+    DeviceNotRegistered,
+    ReadOnlyMode,
+)
 from app.models.entities import Device
 from app.storage.adapter import StorageAdapter
 from app.storage.local import LocalStorageAdapter
@@ -81,6 +85,7 @@ class VaultRuntime:
                 filesystem_type=device.filesystem_type,
                 identity_matches=None,
                 last_seen_at=device.last_seen_at,
+                write_enabled=bool(device.write_enabled),
             )
 
         current_identity = adapter.volume_identity()
@@ -98,6 +103,7 @@ class VaultRuntime:
                 filesystem_type=device.filesystem_type,
                 identity_matches=False,
                 last_seen_at=device.last_seen_at,
+                write_enabled=bool(device.write_enabled),
             )
 
         if usage is None:
@@ -117,6 +123,7 @@ class VaultRuntime:
             identity_matches=True,
             usage=usage,
             last_seen_at=device.last_seen_at,
+            write_enabled=bool(device.write_enabled),
         )
 
     def require_ready(self) -> tuple[Device, StorageAdapter]:
@@ -134,6 +141,21 @@ class VaultRuntime:
         adapter = self._adapter if device else None
         if device is None or adapter is None:  # pragma: no cover - defensive
             raise DeviceNotRegistered("No USB device has been registered yet.")
+        return device, adapter
+
+    def require_writable(self) -> tuple[Device, StorageAdapter]:
+        """Gate for EVERY filesystem mutation.
+
+        Order matters: the device must be online and identity-verified
+        first (``require_ready``), and write access must have been
+        explicitly activated. Read-only mode is enforced here, in the
+        backend — hiding frontend buttons is never sufficient.
+        """
+        device, adapter = self.require_ready()
+        if not device.write_enabled:
+            raise ReadOnlyMode(
+                "Read-only mode is active. Enable write access in Settings to modify files."
+            )
         return device, adapter
 
 
