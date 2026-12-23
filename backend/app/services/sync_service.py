@@ -10,12 +10,12 @@ import logging
 import time
 from datetime import datetime, timezone
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.exceptions import DeviceNotRegistered, DeviceDisconnected
-from app.models.entities import FileMeta
+from app.models.entities import Device, FileMeta
 from app.services.file_service import record_operation
 from app.services.runtime import runtime
 from app.services.trash_service import prune_missing_rows
@@ -80,12 +80,22 @@ def sync_metadata(db: Session) -> dict:
 
     removed_trash_rows = prune_missing_rows(db)
 
-    device.last_seen_at = _utcnow()
+    # `device` is the runtime's immutable snapshot: persist via an explicit
+    # UPDATE, then refresh the snapshot — never mutate ORM state here.
+    now = _utcnow()
+    values: dict = {"last_seen_at": now}
     try:
-        device.total_capacity = adapter.disk_usage().total
+        values["total_capacity"] = adapter.disk_usage().total
     except OSError:
         pass
+    db.execute(
+        update(Device)
+        .where(Device.id == device.id)
+        .values(**values)
+        .execution_options(synchronize_session=False)
+    )
     db.commit()
+    runtime.touch_last_seen(now)
 
     duration_ms = int((time.monotonic() - started) * 1000)
     record_operation(

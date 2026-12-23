@@ -80,6 +80,7 @@ def register_device(
         update(Device)
         .where(Device.id != device.id, Device.is_active.is_(True))
         .values(is_active=False)
+        .execution_options(synchronize_session=False)
     )
     db.commit()
     db.refresh(device)
@@ -90,6 +91,8 @@ def register_device(
     except OSError:
         pass
 
+    # attach() copies the scalars into an immutable snapshot while this
+    # session is still active — the runtime never keeps the ORM instance.
     runtime.attach(device)
     return device
 
@@ -107,21 +110,20 @@ def load_active_device(db: Session) -> Device | None:
 def get_status(db: Session) -> DeviceStatus:
     status = runtime.status()
     if status.state == DEVICE_READY:
-        device = runtime.device
-        if device is not None and device.id is not None:
+        snapshot = runtime.device
+        if snapshot is not None and snapshot.id is not None:
             now = _utcnow()
-            # Detached-instance-safe persistence: update the in-memory view
-            # first, then write through with synchronize_session=False — a
-            # session-synced ORM UPDATE would expire attributes on the
-            # runtime's instance and break later detached access.
-            device.last_seen_at = now
+            # Persist with an explicit UPDATE (never a session-synced ORM
+            # statement — see session.py for the expiration rationale), then
+            # refresh the runtime's immutable snapshot via replace().
             db.execute(
                 update(Device)
-                .where(Device.id == device.id)
+                .where(Device.id == snapshot.id)
                 .values(last_seen_at=now)
                 .execution_options(synchronize_session=False)
             )
             db.commit()
+            runtime.touch_last_seen(now)
             status.last_seen_at = now
     return status
 
@@ -132,21 +134,19 @@ def set_write_mode(db: Session, enabled: bool) -> dict:
     Only the *enabled* direction is an activation; both directions are
     persisted so the chosen safety mode survives restarts.
     """
-    device = runtime.device
-    if device is None or device.id is None:
+    snapshot = runtime.device
+    if snapshot is None:
         raise DeviceNotRegistered("No USB device has been registered yet.")
     enabled = bool(enabled)
-    # The runtime may hold a detached instance: update the in-memory view for
-    # immediate enforcement, and persist with an explicit UPDATE statement
-    # (synchronize_session=False — see get_status for why).
-    device.write_enabled = enabled
+    # Persist FIRST — the runtime only reflects a write that actually landed.
     db.execute(
         update(Device)
-        .where(Device.id == device.id)
+        .where(Device.id == snapshot.id)
         .values(write_enabled=enabled)
         .execution_options(synchronize_session=False)
     )
     db.commit()
+    runtime.set_write_enabled(enabled)
     status = runtime.status()
     return {
         "write_enabled": enabled,

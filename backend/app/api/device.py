@@ -21,7 +21,21 @@ logger = logging.getLogger(__name__)
 
 @router.get("/status", response_model=OkResponse)
 def device_status(db: Session = Depends(get_db)) -> dict:
-    status = device_service.get_status(db)
+    try:
+        status = device_service.get_status(db)
+    except VaultError:
+        raise
+    except Exception:
+        # A backend failure must NEVER be reported as a physical USB
+        # disconnection: real disconnects come from the status state machine
+        # (usb_disconnected), unexpected faults become backend_error/500 and
+        # the frontend renders them as "Server error", not "Disconnected".
+        logger.exception("device status computation failed")
+        raise VaultError(
+            "Device status could not be determined due to an internal error.",
+            code="backend_error",
+            status_code=500,
+        ) from None
     data = {
         "state": status.state,
         "message": status.message,

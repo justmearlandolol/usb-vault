@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import shutil
 
-from app.models.entities import Device
 from app.storage.types import (
     DEVICE_DISCONNECTED,
     DEVICE_IDENTITY_MISMATCH,
@@ -97,41 +96,26 @@ def test_disconnection_blocks_operations_and_preserves_metadata(client, register
 
 
 def test_identity_mismatch_detected_and_blocks(client, registered, usb_root):
-    # Simulate a different volume appearing at the registered path by
-    # corrupting the stored identity (as if a new device were plugged in).
-    from app.database.session import SessionLocal
+    """Identity verification still works with the immutable snapshot runtime."""
+    from dataclasses import replace
 
-    db = SessionLocal()
-    try:
-        device = db.query(Device).filter(Device.is_active.is_(True)).first()
-        device.volume_identifier = "uuid:some-other-volume"
-        db.commit()
-    finally:
-        db.close()
-
-    # the runtime caches the registration in memory — restart-equivalent check
-    # through a fresh runtime reading the same (now different) identity:
     from app.services.runtime import runtime
 
-    device = runtime.device
-    assert device is not None
-    original = device.volume_identifier
+    snap = runtime.device
+    assert snap is not None
+    original = snap.volume_identifier
+
+    # Simulate a different volume occupying the registered mount path: the
+    # snapshot's stored identity now disagrees with the adapter's live one.
+    runtime.attach(replace(snap, volume_identifier="uuid:some-other-volume"))
     try:
-        device.volume_identifier = "uuid:some-other-volume"
         status = runtime.status()
         assert status.state == DEVICE_IDENTITY_MISMATCH
         assert status.identity_matches is False
         # ops refused with 409
         assert client.get("/api/files").status_code == 409
     finally:
-        device.volume_identifier = original
-        db = SessionLocal()
-        try:
-            row = db.query(Device).filter(Device.is_active.is_(True)).first()
-            row.volume_identifier = original
-            db.commit()
-        finally:
-            db.close()
+        runtime.attach(replace(runtime.device, volume_identifier=original))
     assert client.get("/api/files").status_code == 200
 
 
