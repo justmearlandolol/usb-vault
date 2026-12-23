@@ -102,12 +102,34 @@ def usb_root(tmp_path) -> Path:
 
 @pytest.fixture
 def registered(client, usb_root):
-    """The temporary USB root registered as the active device."""
+    """The temporary USB root registered as the active device WITH explicit
+    write activation (as a user would do in Settings).
+
+    Tests that cover the default read-only state use the ``ro_device``
+    fixture instead.
+    """
     res = client.post(
         "/api/device/register",
         json={"mount_path": str(usb_root), "device_name": "Test USB"},
     )
     assert res.status_code == 200, res.text
+    # explicit activation — never implicit
+    res = client.post("/api/device/write-mode", json={"enabled": True})
+    assert res.status_code == 200, res.text
+    assert res.json()["data"]["write_enabled"] is True
+    return usb_root
+
+
+@pytest.fixture
+def ro_device(client, usb_root):
+    """A freshly registered device left in its DEFAULT read-only state."""
+    res = client.post(
+        "/api/device/register",
+        json={"mount_path": str(usb_root), "device_name": "RO USB"},
+    )
+    assert res.status_code == 200, res.text
+    status = client.get("/api/device/status").json()["data"]
+    assert status["write_enabled"] is False, "new device must default to read-only"
     return usb_root
 
 
