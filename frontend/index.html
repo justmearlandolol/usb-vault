@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>USB Vault</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/icons/favicon.svg">
+  <link rel="stylesheet" href="/assets/css/app.css">
+</head>
+<body>
+
+<!-- ============ icon symbols ============ -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-logo" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 4 6v6c0 5 3.4 8.4 8 10 4.6-1.6 8-5 8-10V6l-8-4Zm0 2.2 6 3v4.8c0 3.9-2.6 6.6-6 8-3.4-1.4-6-4.1-6-8V7.2l6-3Zm-1 3v5l4.5 2.7.9-1.5L13 10.8V7.2h-2Z"/></symbol>
+  <symbol id="i-overview" viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h7v7H4V4Zm9 0h7v4h-7V4ZM4 13h7v7H4v-7Zm9-3h7v10h-7V10Z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path fill="currentColor" d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Z"/></symbol>
+  <symbol id="i-folder-open" viewBox="0 0 24 24"><path fill="currentColor" d="M3 6a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v1h-9l-3 8H3V6Zm2.4 4H20l-2.7 7.2a1 1 0 0 1-.9.8H6.9a1 1 0 0 1-.9-.6L3.6 11A1 1 0 0 1 4.5 10Z"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><path fill="currentColor" d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5Zm2 .8V19h12V7.1l-4.7 5.4-2.6-2.9L6 15.2V5.8ZM8.5 9.5A1.5 1.5 0 1 1 8.5 6a1.5 1.5 0 0 1 0 3.5Z"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><path fill="currentColor" d="M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Zm8 .5v11l7-5.5-7-5.5Z"/></symbol>
+  <symbol id="i-document" viewBox="0 0 24 24"><path fill="currentColor" d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm7 1.5V8h4.5L13 3.5ZM7 12h10v1.6H7V12Zm0 3.4h10V17H7v-1.6Z"/></symbol>
+  <symbol id="i-download-view" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3a1 1 0 0 1 1 1v9.6l3.3-3.3 1.4 1.4L12 16.4 6.3 11.7l1.4-1.4L11 13.6V4a1 1 0 0 1 1-1ZM5 19h14v2H5v-2Z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2ZM6 9h12l-1 11a2 2 0 0 1-2 1.8H9A2 2 0 0 1 7 20L6 9Zm3.5 2 .5 8h2l-.5-8h-2Zm5 0-.5 8h2l.5-8h-2Z"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path fill="currentColor" d="m12 2 2.4 2.1 3.1-.4 1.2 2.9 2.9 1.2-.4 3.1L21.3 14l-1.4 2.8.4 3.1-2.9 1.2-1.2 2.9-3.1-.4L12 22l-2.4-2.1-3.1.4-1.2-2.9L2.4 16l.4-3.1L1.3 10l1.4-2.8-.4-3.1 2.9-1.2 1.2-2.9 3.1.4L12 2Zm0 6.5A3.5 3.5 0 1 0 12 15a3.5 3.5 0 0 0 0-6.5Z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path fill="currentColor" d="M10.5 3a7.5 7.5 0 1 1-4.7 13.3l3.6 3.6 1.4-1.4-3.6-3.6A7.5 7.5 0 0 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h7v7H4V4Zm9 0h7v7h-7V4ZM4 13h7v7H4v-7Zm9 0h7v7h-7v-7Z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path fill="currentColor" d="M4 5h16v2H4V5Zm0 6h16v2H4v-2Zm0 6h16v2H4v-2Z"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3a1 1 0 0 1 .6.2l6 5.2-1.4 1.6L13 6.8V16h-2V6.8L6.8 10 5.4 8.4l6-5.2A1 1 0 0 1 12 3ZM5 19h14v2H5v-2Z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path fill="currentColor" d="M11 3h2v10.2l3.6-3.6 1.4 1.4-6 6-6-6 1.4-1.4L11 13.2V3ZM5 19h14v2H5v-2Z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm-1 7h2v8h-2V9Zm0-4h2v2h-2V5Z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm-1.2 14.4-4-4 1.4-1.4 2.6 2.6 5.6-5.6 1.4 1.4-7 7Z"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path fill="currentColor" d="M9.4 6 15 12l-5.6 6L8 16.6 12.2 12 8 7.4 9.4 6Z"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path fill="currentColor" d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20v-2Z"/></symbol>
+  <symbol id="i-arrow-up" viewBox="0 0 24 24"><path fill="currentColor" d="M13 20V7.8l5.6 5.6L20 12l-8-8-8 8 1.4 1.4L11 7.8V20h2Z"/></symbol>
+  <symbol id="i-new-folder" viewBox="0 0 24 24"><path fill="currentColor" d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Zm9 4a1 1 0 0 0-1 1v2H8v2h3v2h2v-2h3v-2h-3v-2a1 1 0 0 0-1-1Z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path fill="currentColor" d="M12 4a8 8 0 0 1 7.4 5H17l3.5 4.5L24 9h-2.1A10 10 0 1 0 12 22v2A12 12 0 1 1 12 2v2Z" transform="translate(-1)"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path fill="currentColor" d="m12 10.6 5.3-5.3L18.7 7 13.4 12.3 18.7 17.6l-1.4 1.4-5.3-5.3-5.3 5.3-1.4-1.4 5.3-5.3L5.3 7l1.4-1.4L12 10.6Z"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path fill="currentColor" d="M12 8a2 2 0 1 1 0-4 2 2 0 0 1 0 4Zm0 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm0 6a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path fill="currentColor" d="M3 17.2V21h3.8L17.9 9.9l-3.8-3.8L3 17.2ZM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.8 3.8L20.7 7Z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><path fill="currentColor" d="M8 4h11a2 2 0 0 1 2 2v11h-2V6H8V4ZM4 8h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2Zm0 2v10h11V10H4Z"/></symbol>
+  <symbol id="i-move" viewBox="0 0 24 24"><path fill="currentColor" d="M13 6.8V3l6 5-6 5v-3.8c-3.4 0-6.2 1.6-8 4.2 0-5 3.4-9 8-9.6V6.8ZM3 15c2.6-2.5 6-4 10-4v2c-3.4 0-6.4 1.3-8.6 3.4L3 15Z"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path fill="currentColor" d="M12 5c5 0 9.3 3.1 11 7-1.7 3.9-6 7-11 7S2.7 15.9 1 12c1.7-3.9 6-7 11-7Zm0 2A5 5 0 1 0 12 17a5 5 0 0 0 0-10Zm0 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6Z"/></symbol>
+  <symbol id="i-usb" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a3 3 0 0 1 1 5.8V11l5.5 3.4a2 2 0 0 1 .8 1.7V19h-2v-2.6L13 13.8V19a2 2 0 1 1-4 0v-3.7l-4.3 2.6A2 2 0 0 1 6 17.4V16a2 2 0 0 1 .8-1.6L11 11V7.8A3 3 0 0 1 12 2Zm-1 3a1 1 0 1 0 2 0 1 1 0 0 0-2 0Z"/></symbol>
+  <symbol id="i-restore" viewBox="0 0 24 24"><path fill="currentColor" d="M12 5V2L7.5 6 12 10V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7Z"/></symbol>
+  <symbol id="i-warning" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 1 21h22L12 2Zm-1 7h2v6h-2V9Zm0 7.5h2V19h-2v-2.5Z"/></symbol>
+  <symbol id="i-select-all" viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h16v16H4V4Zm2 2v12h12V6H6Zm2.5 2L11 10.5 15.5 6 17 7.5 11 13.5 7 9.5 8.5 8Z"/></symbol>
+</svg>
+
+<div id="app">
+  <!-- ============ sidebar ============ -->
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark"><svg class="icon"><use href="#i-logo"></use></svg></span>
+      <span class="brand-name">USB Vault</span>
+    </div>
+
+    <nav class="nav" id="nav">
+      <a class="nav-item" href="#/overview" data-route="overview"><svg class="icon"><use href="#i-overview"></use></svg><span>Overview</span></a>
+      <a class="nav-item" href="#/files" data-route="files"><svg class="icon"><use href="#i-folder"></use></svg><span>All Files</span></a>
+      <a class="nav-item" href="#/category/images" data-route="category-images"><svg class="icon"><use href="#i-image"></use></svg><span>Images</span></a>
+      <a class="nav-item" href="#/category/videos" data-route="category-videos"><svg class="icon"><use href="#i-video"></use></svg><span>Videos</span></a>
+      <a class="nav-item" href="#/category/documents" data-route="category-documents"><svg class="icon"><use href="#i-document"></use></svg><span>Documents</span></a>
+      <a class="nav-item" href="#/category/downloads" data-route="category-downloads"><svg class="icon"><use href="#i-download-view"></use></svg><span>Downloads</span></a>
+      <a class="nav-item" href="#/trash" data-route="trash"><svg class="icon"><use href="#i-trash"></use></svg><span>Recycle Bin</span></a>
+      <div class="nav-sep"></div>
+      <a class="nav-item" href="#/settings" data-route="settings"><svg class="icon"><use href="#i-settings"></use></svg><span>Settings</span></a>
+    </nav>
+
+    <div class="sidebar-storage" id="sidebar-storage" hidden>
+      <div class="mini-bar"><div class="mini-bar-fill" id="mini-bar-fill"></div></div>
+      <div class="mini-label" id="mini-bar-label">—</div>
+      <div class="mini-sub" id="mini-bar-device">—</div>
+    </div>
+    <div class="sidebar-version">USB Vault 1.0</div>
+  </aside>
+
+  <!-- ============ main column ============ -->
+  <div class="main">
+    <header class="header">
+      <button class="icon-btn" id="btn-back" title="Back" hidden><svg class="icon"><use href="#i-arrow-left"></use></svg></button>
+      <button class="icon-btn" id="btn-up" title="Up" hidden><svg class="icon"><use href="#i-arrow-up"></use></svg></button>
+      <nav class="breadcrumb" id="breadcrumb" aria-label="Breadcrumb"></nav>
+      <div class="header-title" id="header-title" hidden></div>
+
+      <div class="search-wrap">
+        <svg class="icon search-icon"><use href="#i-search"></use></svg>
+        <input type="search" id="search-input" placeholder="Search files…" autocomplete="off" spellcheck="false">
+      </div>
+
+      <div class="status-pill" id="status-pill" title="USB status">
+        <span class="dot" id="status-dot"></span>
+        <span id="status-text">Checking…</span>
+      </div>
+    </header>
+
+    <div id="disconnected-banner" class="banner" hidden>
+      <svg class="icon"><use href="#i-warning"></use></svg>
+      <span id="banner-text">USB device disconnected.</span>
+      <button class="btn btn-ghost" id="banner-settings">Open Settings</button>
+    </div>
+
+    <div id="readonly-banner" class="banner banner-info" hidden>
+      <svg class="icon"><use href="#i-info"></use></svg>
+      <span>Read-only mode — browsing and downloads only. Writes to the USB are disabled.</span>
+      <button class="btn btn-ghost" id="banner-enable-writes">Enable write access</button>
+    </div>
+
+    <main class="content" id="content" tabindex="-1">
+      <!-- views render here -->
+      <div class="skeleton-page">
+        <div class="skeleton skeleton-title"></div>
+        <div class="skeleton-grid">
+          <div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div>
+          <div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div>
+          <div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- ============ selection toolbar ============ -->
+<div class="selection-bar" id="selection-bar" hidden>
+  <span id="selection-count">0 selected</span>
+  <div class="selection-actions">
+    <button class="icon-btn" data-sel-action="download" title="Download"><svg class="icon"><use href="#i-download"></use></svg></button>
+    <button class="icon-btn" data-sel-action="copy" title="Copy to…"><svg class="icon"><use href="#i-copy"></use></svg></button>
+    <button class="icon-btn" data-sel-action="move" title="Move to…"><svg class="icon"><use href="#i-move"></use></svg></button>
+    <button class="icon-btn danger" data-sel-action="delete" title="Move to Recycle Bin"><svg class="icon"><use href="#i-trash"></use></svg></button>
+    <button class="icon-btn" data-sel-action="clear" title="Clear selection"><svg class="icon"><use href="#i-x"></use></svg></button>
+  </div>
+</div>
+
+<!-- ============ context menu ============ -->
+<div class="context-menu" id="context-menu" hidden></div>
+
+<!-- ============ modal root ============ -->
+<div class="modal-overlay" id="modal-overlay" hidden>
+  <div class="modal" id="modal" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <h3 id="modal-title">Title</h3>
+      <button class="icon-btn" id="modal-close" title="Close"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-foot" id="modal-foot"></div>
+  </div>
+</div>
+
+<!-- ============ preview overlay ============ -->
+<div class="preview-overlay" id="preview-overlay" hidden>
+  <div class="preview-head">
+    <span id="preview-name"></span>
+    <div class="preview-actions">
+      <a class="icon-btn" id="preview-download" title="Download"><svg class="icon"><use href="#i-download"></use></svg></a>
+      <button class="icon-btn" id="preview-close" title="Close"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+  </div>
+  <div class="preview-body" id="preview-body"></div>
+</div>
+
+<!-- ============ toasts ============ -->
+<div class="toasts" id="toasts"></div>
+
+<!-- ============ file inputs ============ -->
+<input type="file" id="file-input" multiple hidden>
+
+<script src="/assets/js/api.js"></script>
+<script src="/assets/js/ui.js"></script>
+<script src="/assets/js/app.js"></script>
+</body>
+</html>
