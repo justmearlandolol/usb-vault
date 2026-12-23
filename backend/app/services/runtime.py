@@ -2,10 +2,18 @@
 
 The runtime never assumes a previously registered mount path still points at
 the same USB device — every status computation re-verifies volume identity.
+
+Session-safety: the runtime stores an **immutable** :class:`DeviceSnapshot`
+(a frozen dataclass of plain scalar values), never a live SQLAlchemy ORM
+instance.  Snapshots are taken while the owning session is still active, so
+session close/rollback/expiration can never surface a
+``DetachedInstanceError`` from ``status()``.
 """
 from __future__ import annotations
 
 import threading
+from dataclasses import dataclass, replace
+from datetime import datetime
 
 from app.core.config import settings
 from app.core.exceptions import (
@@ -25,18 +33,63 @@ from app.storage.types import (
 )
 
 
+@dataclass(frozen=True, slots=True)
+class DeviceSnapshot:
+    """Immutable copy of the ``devices`` row's scalar values.
+
+    Built from an ORM instance exactly once, while its session is active.
+    After that the runtime only ever reads plain Python values — no lazy
+    loads, no session, no detached-instance hazards.
+    """
+
+    id: int | None
+    volume_identifier: str
+    device_name: str
+    mount_path: str
+    filesystem_type: str | None = None
+    total_capacity: int | None = None
+    write_enabled: bool = False
+    last_seen_at: datetime | None = None
+
+    @classmethod
+    def from_device(cls, device: Device) -> "DeviceSnapshot":
+        """Copy scalars out of an ORM instance (call while session is active).
+
+        ``id`` may be None only for transient instances used in DB-less unit
+        tests; real registrations persist the row before attaching.
+        """
+        return cls(
+            id=device.id,
+            volume_identifier=device.volume_identifier,
+            device_name=device.device_name,
+            mount_path=device.mount_path,
+            filesystem_type=device.filesystem_type,
+            total_capacity=device.total_capacity,
+            write_enabled=bool(device.write_enabled),
+            last_seen_at=device.last_seen_at,
+        )
+
+
 class VaultRuntime:
     def __init__(self) -> None:
         self._lock = threading.RLock()
         self._adapter: StorageAdapter | None = None
-        self._device: Device | None = None
+        self._device: DeviceSnapshot | None = None
 
     # ----- lifecycle ----------------------------------------------------- #
-    def attach(self, device: Device, adapter: StorageAdapter | None = None) -> None:
+    def attach(
+        self, device: Device | DeviceSnapshot, adapter: StorageAdapter | None = None
+    ) -> None:
+        """Register the device. ORM instances are converted to an immutable
+        snapshot immediately, while their session is guaranteed active."""
         with self._lock:
-            self._device = device
+            snapshot = (
+                device if isinstance(device, DeviceSnapshot)
+                else DeviceSnapshot.from_device(device)
+            )
+            self._device = snapshot
             self._adapter = adapter or LocalStorageAdapter(
-                device.mount_path, trash_dir_name=settings.trash_dir_name
+                snapshot.mount_path, trash_dir_name=settings.trash_dir_name
             )
 
     def detach(self) -> None:
@@ -44,8 +97,20 @@ class VaultRuntime:
             self._device = None
             self._adapter = None
 
+    def set_write_enabled(self, enabled: bool) -> None:
+        """Update the in-memory write flag (after the DB write succeeded)."""
+        with self._lock:
+            if self._device is not None:
+                self._device = replace(self._device, write_enabled=bool(enabled))
+
+    def touch_last_seen(self, when: datetime) -> None:
+        """Update the in-memory last-seen timestamp (after the DB write)."""
+        with self._lock:
+            if self._device is not None:
+                self._device = replace(self._device, last_seen_at=when)
+
     @property
-    def device(self) -> Device | None:
+    def device(self) -> DeviceSnapshot | None:
         with self._lock:
             return self._device
 
@@ -126,8 +191,8 @@ class VaultRuntime:
             write_enabled=bool(device.write_enabled),
         )
 
-    def require_ready(self) -> tuple[Device, StorageAdapter]:
-        """Return (device, adapter) only when the device is verified ready."""
+    def require_ready(self) -> tuple[DeviceSnapshot, StorageAdapter]:
+        """Return (device snapshot, adapter) only when the device is verified ready."""
         status = self.status()
         if status.state == DEVICE_NOT_REGISTERED:
             raise DeviceNotRegistered(status.message)
@@ -143,7 +208,7 @@ class VaultRuntime:
             raise DeviceNotRegistered("No USB device has been registered yet.")
         return device, adapter
 
-    def require_writable(self) -> tuple[Device, StorageAdapter]:
+    def require_writable(self) -> tuple[DeviceSnapshot, StorageAdapter]:
         """Gate for EVERY filesystem mutation.
 
         Order matters: the device must be online and identity-verified
