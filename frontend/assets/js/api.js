@@ -55,6 +55,8 @@ const API = {
       device_name: deviceName || null,
     }),
   deviceSync: () => API._request("POST", "/api/device/sync", {}),
+  deviceWriteMode: (enabled) =>
+    API._request("POST", "/api/device/write-mode", { enabled: !!enabled }),
 
   // ---- files -----------------------------------------------------------
   list: (path = "", opts = {}) => {

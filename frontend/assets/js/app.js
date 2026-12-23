@@ -15,6 +15,7 @@ const state = {
   device: null,           // last device status payload
   storage: null,          // last storage payload
   ready: false,
+  writeEnabled: false,    // false = read-only safety mode (backend-enforced)
   trash: [],
 };
 
@@ -30,12 +31,30 @@ document.addEventListener("DOMContentLoaded", () => {
   wireModal();
   wirePreview();
   wireDragDrop();
+  $("#banner-enable-writes").addEventListener("click", activateWrites);
   window.addEventListener("hashchange", onRoute);
   window.addEventListener("keydown", onKeyDown);
   onRoute();
   pollStatus(true);
   setInterval(() => pollStatus(false), 5000);
 });
+
+/** Explicit activation of write access (from the read-only banner). */
+async function activateWrites() {
+  const ok = await UI.confirm(
+    "Enable write access",
+    "Files on the USB drive can then be uploaded, copied, moved, renamed and deleted. " +
+      "You can return to read-only mode at any time in Settings.",
+    { confirmLabel: "Enable writes" }
+  );
+  if (!ok) return;
+  try {
+    await API.deviceWriteMode(true);
+    await pollStatus(false);
+  } catch (e) {
+    UI.toast(e.message, "error");
+  }
+}
 
 function parseHash() {
   const raw = location.hash.replace(/^#\/?/, "");
@@ -97,17 +116,22 @@ async function pollStatus(initial) {
     s = { state: "error", message: "Cannot reach the local server.", registered: false };
   }
   const prev = state.device;
+  const prevWrite = state.writeEnabled;
   state.device = s;
   state.ready = s.state === "ready";
+  state.writeEnabled = s.write_enabled === true;
 
   const dot = $("#status-dot");
   const text = $("#status-text");
   const pill = $("#status-pill");
   dot.className = "dot";
+  const ro = state.ready && !state.writeEnabled;
   if (s.state === "ready") {
     dot.classList.add("ok");
-    text.textContent = "USB Ready";
-    pill.title = s.message || "";
+    text.textContent = ro ? "USB Ready · Read-only" : "USB Ready";
+    pill.title = ro
+      ? "Connected — read-only safety mode is active. Enable write access in Settings."
+      : s.message || "";
   } else if (s.state === "not_registered") {
     dot.classList.add("warn");
     text.textContent = "No device";
@@ -126,11 +150,14 @@ async function pollStatus(initial) {
     pill.title = s.message || "";
   }
 
-  // banner
+  // disconnected banner
   const banner = $("#disconnected-banner");
   const showBanner = s.state !== "ready";
   banner.hidden = !showBanner;
   if (showBanner) $("#banner-text").textContent = s.message || "USB device unavailable.";
+
+  // read-only banner (device online, writes disabled)
+  $("#readonly-banner").hidden = !ro;
 
   // sidebar storage bar — refreshed on transitions only (storage stats walk
   // the real filesystem, so they must not run every poll)
@@ -146,8 +173,9 @@ async function pollStatus(initial) {
     state.storage = null;
   }
 
-  // react to transitions
+  // react to transitions (device state OR write-mode changes)
   const prevState = prev && prev.state;
+  const writeChanged = prev && prevWrite !== state.writeEnabled;
   if (prevState && prevState !== s.state) {
     if (s.state === "ready") {
       UI.toast("USB device connected.", "ok");
@@ -156,7 +184,11 @@ async function pollStatus(initial) {
       UI.toast(s.message || "USB device disconnected.", "error");
       render();
     }
-  } else if (initial && state.route === "overview") {
+  } else if (writeChanged) {
+    UI.toast(
+      state.writeEnabled ? "Write access enabled." : "Read-only mode enabled.",
+      state.writeEnabled ? "ok" : "warn"
+    );
     render();
   } else if (initial) {
     render();
@@ -533,11 +565,12 @@ async function renderExplorer() {
     bodyHtml = gridHtml(entries);
   }
 
+  const canWrite = state.ready && state.writeEnabled;
   c.innerHTML = `
     <div class="toolbar">
       ${isCategory || isSearch ? "" : `
-        <button class="btn" id="tb-newfolder" ${state.ready ? "" : "disabled"}>${UI.icon("new-folder")} New folder</button>
-        <button class="btn btn-primary" id="tb-upload" ${state.ready ? "" : "disabled"}>${UI.icon("upload")} Upload</button>
+        <button class="btn" id="tb-newfolder" ${canWrite ? "" : "disabled"} title="${canWrite ? "Create a new folder" : "Read-only mode — enable write access in Settings"}">${UI.icon("new-folder")} New folder</button>
+        <button class="btn btn-primary" id="tb-upload" ${canWrite ? "" : "disabled"} title="${canWrite ? "Upload files to this folder" : "Read-only mode — enable write access in Settings"}">${UI.icon("upload")} Upload</button>
         <div class="divider"></div>`}
       <button class="icon-btn" id="tb-selectall" title="Select all">${UI.icon("select-all")}</button>
       <button class="icon-btn" id="tb-refresh" title="Refresh">${UI.icon("refresh")}</button>
@@ -769,11 +802,16 @@ function refreshSelectionUi() {
   const n = state.selection.size;
   bar.hidden = n === 0;
   $("#selection-count").textContent = `${n} selected`;
-  // the recycle bin only supports restore / purge
+  // the recycle bin only supports restore / purge; read-only hides write actions
   const trashMode = state.route === "trash";
   bar.querySelectorAll("[data-sel-action]").forEach((btn) => {
     const a = btn.dataset.selAction;
-    btn.hidden = trashMode && ["download", "copy", "move"].includes(a);
+    if (trashMode) {
+      btn.hidden = ["download", "copy", "move"].includes(a);
+    } else {
+      // download stays available in read-only mode — it never mutates
+      btn.hidden = !state.writeEnabled && ["copy", "move", "delete"].includes(a);
+    }
   });
 }
 
@@ -819,6 +857,10 @@ async function doUpload(fileList) {
   }
   if (!state.ready) {
     UI.toast("USB device is not available.", "error");
+    return;
+  }
+  if (!state.writeEnabled) {
+    UI.toast("Read-only mode — enable write access in Settings to upload.", "warn");
     return;
   }
   const toast = UI.toast(`Uploading ${fileList.length} file(s)…`, "info", 0);
@@ -913,6 +955,12 @@ function showEntryMenu(x, y) {
   const isTrash = state.route === "trash";
 
   if (isTrash) {
+    if (!state.writeEnabled) {
+      UI.showContextMenu(x, y, [
+        { icon: "info", label: "Read-only — writes disabled", disabled: true, onClick: () => {} },
+      ]);
+      return;
+    }
     UI.showContextMenu(x, y, [
       { icon: "restore", label: "Restore", onClick: () => trashRestore(paths) },
       { separator: true },
@@ -921,6 +969,7 @@ function showEntryMenu(x, y) {
     return;
   }
 
+  const canWrite = state.ready && state.writeEnabled;
   const items = [];
   if (entry) {
     items.push({
@@ -928,19 +977,30 @@ function showEntryMenu(x, y) {
       label: entry.is_dir ? "Open" : entry.previewable ? "Preview" : "Download",
       onClick: () => openEntry(entry),
     });
-    items.push({ icon: "edit", label: "Rename…", onClick: () => renamePath(entry.path) });
+    if (canWrite) {
+      items.push({ icon: "edit", label: "Rename…", onClick: () => renamePath(entry.path) });
+    }
     items.push({ separator: true });
   }
   items.push({ icon: "download", label: `Download${paths.length > 1 ? ` (${paths.length})` : ""}`, onClick: () => downloadMany(paths) });
-  items.push({ icon: "copy", label: "Copy to…", onClick: () => copyOrMove("copy", paths) });
-  items.push({ icon: "move", label: "Move to…", onClick: () => copyOrMove("move", paths) });
-  items.push({ separator: true });
-  items.push({
-    icon: "trash",
-    label: `Move to Recycle Bin${paths.length > 1 ? ` (${paths.length})` : ""}`,
-    danger: true,
-    onClick: () => deletePaths(paths),
-  });
+  if (canWrite) {
+    items.push({ icon: "copy", label: "Copy to…", onClick: () => copyOrMove("copy", paths) });
+    items.push({ icon: "move", label: "Move to…", onClick: () => copyOrMove("move", paths) });
+    items.push({ separator: true });
+    items.push({
+      icon: "trash",
+      label: `Move to Recycle Bin${paths.length > 1 ? ` (${paths.length})` : ""}`,
+      danger: true,
+      onClick: () => deletePaths(paths),
+    });
+  } else {
+    items.push({
+      icon: "info",
+      label: "Read-only — writes disabled",
+      disabled: true,
+      onClick: () => {},
+    });
+  }
   UI.showContextMenu(x, y, items);
 }
 
@@ -986,6 +1046,10 @@ function onKeyDown(e) {
 
   if (e.key === "Delete" && state.selection.size && state.route !== "settings") {
     e.preventDefault();
+    if (!state.writeEnabled) {
+      UI.toast("Read-only mode — enable write access in Settings.", "warn");
+      return;
+    }
     if (state.route === "trash") trashPurge(Array.from(state.selection));
     else deletePaths(Array.from(state.selection));
   }
@@ -1269,6 +1333,29 @@ async function renderSettings() {
       </div>
 
       <div class="card">
+        <h2>Write access</h2>
+        <div class="toggle-row">
+          <div class="toggle-meta">
+            <div class="toggle-title">Allow write operations on the USB</div>
+            <div class="toggle-hint">
+              When off (read-only safety mode), uploads, copies, moves, renames,
+              folder creation, deletes, restores and permanent deletions are all
+              blocked by the server. Browsing, previews and downloads stay available.
+              New devices always start in read-only mode.
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <span class="mode-badge ${s.write_enabled ? "rw" : "ro"}" id="mode-badge">
+              ${s.write_enabled ? "WRITES ON" : "READ-ONLY"}
+            </span>
+            <button class="switch" id="write-switch" role="switch"
+                    aria-checked="${s.write_enabled ? "true" : "false"}"
+                    title="Toggle write access"></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
         <h2>Register a storage location</h2>
         <div class="field-row">
           <label for="reg-path">USB mount path</label>
@@ -1300,6 +1387,7 @@ async function renderSettings() {
     </div>`;
 
   $("#reg-btn").addEventListener("click", registerDevice);
+  $("#write-switch").addEventListener("click", toggleWriteMode);
   $("#sync-btn").addEventListener("click", async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
@@ -1315,6 +1403,28 @@ async function renderSettings() {
       btn.disabled = state.device && state.device.state !== "ready";
     }
   });
+}
+
+/** Global read-only toggle — activation always requires confirmation. */
+async function toggleWriteMode() {
+  const enabling = !state.writeEnabled;
+  if (enabling) {
+    const ok = await UI.confirm(
+      "Enable write access",
+      "This allows modifying files on the USB drive (upload, copy, move, rename, " +
+        "create, delete, restore, permanent delete). You can return to read-only " +
+        "mode at any time.",
+      { confirmLabel: "Enable writes" }
+    );
+    if (!ok) return;
+  }
+  try {
+    await API.deviceWriteMode(enabling);
+    // pollStatus detects the write-mode change, toasts and re-renders
+    await pollStatus(false);
+  } catch (e) {
+    UI.toast(e.message, "error");
+  }
 }
 
 async function registerDevice() {

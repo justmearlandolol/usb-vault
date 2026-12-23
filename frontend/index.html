@@ -99,6 +99,12 @@
       <button class="btn btn-ghost" id="banner-settings">Open Settings</button>
     </div>
 
+    <div id="readonly-banner" class="banner banner-info" hidden>
+      <svg class="icon"><use href="#i-info"></use></svg>
+      <span>Read-only mode — browsing and downloads only. Writes to the USB are disabled.</span>
+      <button class="btn btn-ghost" id="banner-enable-writes">Enable write access</button>
+    </div>
+
     <main class="content" id="content" tabindex="-1">
       <!-- views render here -->
       <div class="skeleton-page">
