@@ -45,6 +45,23 @@ Consequences:
 - Streaming responses only — file bodies are read in 1 MiB chunks; HTTP
   `Range` lets the browser seek without downloading whole media files.
 
+### 3b. Read-only safety mode (default)
+
+- Every newly registered device is created with `devices.write_enabled =
+  false`. While false, `runtime.require_writable()` — called at the top of
+  **every** mutating service function (upload, copy, move, rename, mkdir,
+  delete, restore, purge) — raises `403 read_only_mode`. Reads (list, search,
+  metadata, download, preview, sync, status) use `require_ready()` and stay
+  available.
+- Activation is explicit: `POST /api/device/write-mode {"enabled": true}`
+  from the Settings toggle (UI adds a confirmation dialog). The flag is
+  persisted, survives restarts, is preserved on re-registration of the same
+  volume, and a *new* registration always defaults back to read-only.
+- Disconnection (`503`) and identity mismatch (`409`) are checked *before*
+  the write flag, so device-level protection always takes precedence.
+- The frontend reflects the mode (banner, status pill, disabled controls,
+  filtered menus) but is **never** the enforcement point.
+
 ### 4. Destructive operations
 | Operation | Guard |
 |---|---|

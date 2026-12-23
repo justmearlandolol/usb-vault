@@ -49,6 +49,8 @@ storage, no internet access required during normal operation.
   with HTTP `Range` support (streaming, no full-file buffering)
 - 📊 Dashboard with **real** filesystem statistics (capacity, file/folder counts)
 - 🔌 USB connect/disconnect detection with volume-identity verification
+- 🛡 **Read-only safety mode by default** — every filesystem mutation is blocked
+  at the backend until you explicitly enable write access in Settings
 - 🛡 Hardened against path traversal and symbolic-link escapes; server binds to loopback only
 
 ## 2. Architecture
@@ -231,6 +233,31 @@ and synchronizes file metadata.
 
 The registered device is remembered across restarts (in the `devices` table).
 
+## 9a. Read-only safety mode (write protection)
+
+**New devices always start in read-only mode.** While read-only is active the
+backend rejects *every* filesystem mutation with `403 read_only_mode` — this
+is enforced in the service layer, not merely by hiding buttons:
+
+- blocked: upload, copy, move, rename, create folder, delete, restore,
+  permanent delete
+- allowed: browsing, search, metadata, previews, downloads, metadata sync,
+  device registration, status/capacity queries
+
+To change the mode:
+
+1. Open **Settings** → *Write access*.
+2. Toggle **Allow write operations on the USB** — enabling writes requires an
+   explicit confirmation dialog (this is the deliberate activation step).
+3. The choice is persisted per device and survives restarts; re-registering
+   the same device never silently changes it. A *new* registration always
+   returns to read-only.
+
+The status pill shows `USB Ready · Read-only` and an informational banner
+appears above the file list while writes are disabled. Disconnection and
+identity-mismatch protection always take precedence: even with writes
+enabled, a missing or mismatched device blocks everything (`503` / `409`).
+
 ## 10. Local development commands
 
 ```bash
@@ -312,10 +339,16 @@ USB Vault is designed for a **single local user** on a machine you control:
   so uploaded HTML/SVG can never run in the app's origin.
 - **Streaming downloads** — HTTP `Range` responses with ETag; large files
   are never buffered in memory.
+- **Read-only by default** — a freshly registered device rejects all
+  filesystem mutations (`403 read_only_mode`) until write access is
+  explicitly activated in Settings; the toggle is backend-enforced and
+  persisted per device.
 - **Destructive operations** — delete only ever moves items into the on-USB
-  recycle bin; permanent deletion requires explicit `confirm: true`; copy is
-  verified (size + checksum) *before* the temp file is renamed into place;
-  move never removes the source until the destination exists.
+  recycle bin; permanent deletion requires explicit `confirm: true`; existing
+  files are never overwritten silently (conflicts → `409` unless an explicit
+  overwrite flag is passed); copy is verified (size + SHA-256 checksum)
+  *before* the temp file is renamed into place; move never removes the source
+  until the destination exists.
 - **Safe error handling** — errors never leak absolute paths, stack traces
   or system details.
 - **Secrets** — `.env` is git-ignored; `.env.example` contains placeholders

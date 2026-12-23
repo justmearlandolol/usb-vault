@@ -28,7 +28,12 @@
    - move → destination verified → `os.replace` (atomic on volume)
    - delete → moved into `.usb-vault-trash/` inside the USB
    - purge → only reachable for trash paths, requires `confirm: true`
-5. **Disconnect ≠ empty.** When the root is missing/unreadable the API
+   - existing files are never overwritten without an explicit flag
+5. **Read-only by default.** `devices.write_enabled` starts `false`; every
+   mutating service entry point calls `runtime.require_writable()`
+   (ready → identity → write-flag), which raises `403 read_only_mode` until
+   the user explicitly activates writes (`POST /api/device/write-mode`).
+6. **Disconnect ≠ empty.** When the root is missing/unreadable the API
    returns `503 usb_disconnected`; metadata rows are preserved untouched.
 
 ## Device lifecycle
