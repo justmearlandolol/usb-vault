@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest>=8.2,<9.0
+httpx>=0.27,<1.0
+# Bundled PostgreSQL for development/test environments without a system server.
+pgserver>=0.1.4
